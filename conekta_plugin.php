@@ -15,6 +15,7 @@ use Conekta\ApiException;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Request;
+use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Client;
 
 // Include REST API endpoints for 3DS
@@ -23,12 +24,12 @@ require_once(__DIR__ . '/conekta-rest-api.php');
 class WC_Conekta_Plugin extends WC_Payment_Gateway
 {
 	/**
-	 * Sent as the `client` query param on getOrderById (conekta-php >= 7.2.0)
+	 * Sent as the `client` query param on GET /orders/{id}
 	 * so Conekta can attribute API reads to this integration in its request logs.
 	 */
 	public const API_CLIENT = 'woocommerce';
 
-	public $version  = "6.2.5";
+	public $version  = "6.3.0";
 	public $name = "WooCommerce 2";
 	public $description = "Payment Gateway via Conekta.io for WooCommerce: accepts credit and debit cards, monthly installments (MSI) for Mexican cards, cash, bank transfers, buy now pay later (BNPL), and direct bank payments (pay by bank).";
 	public $plugin_name = "Conekta Payment Gateway for Woocommerce";
@@ -609,7 +610,7 @@ class WC_Conekta_Plugin extends WC_Payment_Gateway
 
     public static function fetch_conekta_order(OrdersApi $ordersApi, string $conekta_order_id)
     {
-        return $ordersApi->getOrderById($conekta_order_id, 'es', null, self::API_CLIENT);
+        return $ordersApi->getOrderById($conekta_order_id, 'es');
     }
 
     public static function conekta_order_to_array($conekta_order): array
@@ -777,6 +778,7 @@ class WC_Conekta_Plugin extends WC_Payment_Gateway
                     'plugin_version' => $version,
                 ])
             );
+            $request = self::with_api_client_query($request);
 
             // Diagnostic beacon (see send_webhook_diagnostic): while a beacon
             // is armed, stamp the error code as a custom header AND as query
@@ -800,6 +802,15 @@ class WC_Conekta_Plugin extends WC_Payment_Gateway
         return new Client([
             'handler' => $stack,
         ]);
+    }
+
+    private static function with_api_client_query(Request $request): Request
+    {
+        if ($request->getMethod() !== 'GET' || !preg_match('#/orders/[^/]+$#', $request->getUri()->getPath())) {
+            return $request;
+        }
+
+        return $request->withUri(Uri::withQueryValue($request->getUri(), 'client', self::API_CLIENT));
     }
 
     /**
@@ -835,7 +846,7 @@ class WC_Conekta_Plugin extends WC_Payment_Gateway
     {
         try {
             self::$diagnostic_beacon = ['code' => $code, 'extra' => $extra];
-            $ordersApi->getOrderById($conekta_order_id, 'es', null, self::API_CLIENT);
+            $ordersApi->getOrderById($conekta_order_id, 'es');
         } catch (\Throwable $e) {
             error_log('Conekta - diagnostic beacon (' . $code . ') failed: ' . $e->getMessage());
         } finally {

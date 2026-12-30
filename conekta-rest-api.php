@@ -668,9 +668,7 @@ class WC_Conekta_REST_API {
         try {
             $conekta_order = $api->getOrderById(
                 $conekta_order_id,
-                $gateway->get_user_locale(),
-                null,
-                WC_Conekta_Plugin::API_CLIENT
+                $gateway->get_user_locale()
             );
         } catch (\Exception $e) {
             error_log(sprintf(
