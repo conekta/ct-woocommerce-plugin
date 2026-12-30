@@ -462,7 +462,7 @@ class WC_Conekta_Gateway_Test extends TestCase
             'payment_status' => 'paid',
             'metadata'       => [
                 'plugin'                    => 'woocommerce',
-                'plugin_conekta_version'    => '6.2.5',
+                'plugin_conekta_version'    => '6.3.0',
                 'woocommerce_checkout_type' => 'blocks',
                 'woocommerce_customer_id'   => '42',
                 '_erp_folio'                => 'F-0099',
