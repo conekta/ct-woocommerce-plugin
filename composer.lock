@@ -4,20 +4,20 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "15ccfe538bf3cf7528337a4043b87e5f",
+    "content-hash": "f93e8830b042718f7899ee73b6d17f4b",
     "packages": [
         {
             "name": "conekta/conekta-php",
-            "version": "7.2.0",
+            "version": "9.0.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/conekta/conekta-php.git",
-                "reference": "1e6c946202a18cb6cb8107da34a99a7fe5a46d6b"
+                "reference": "b355fcd8e0f855e971be15323be390bcb65a8779"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/conekta/conekta-php/zipball/1e6c946202a18cb6cb8107da34a99a7fe5a46d6b",
-                "reference": "1e6c946202a18cb6cb8107da34a99a7fe5a46d6b",
+                "url": "https://api.github.com/repos/conekta/conekta-php/zipball/b355fcd8e0f855e971be15323be390bcb65a8779",
+                "reference": "b355fcd8e0f855e971be15323be390bcb65a8779",
                 "shasum": ""
             },
             "require": {
@@ -30,7 +30,7 @@
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.5",
-                "phpstan/phpstan": "2.0.1",
+                "phpstan/phpstan": "2.1.5",
                 "phpunit/phpunit": "^9.0 || ^10.0 ||  ^11.0 ||  ^12.0"
             },
             "type": "library",
@@ -60,9 +60,9 @@
             ],
             "support": {
                 "issues": "https://github.com/conekta/conekta-php/issues",
-                "source": "https://github.com/conekta/conekta-php/tree/v7.2.0"
+                "source": "https://github.com/conekta/conekta-php/tree/v9.0.0"
             },
-            "time": "2026-07-14T20:30:46+00:00"
+            "time": "2026-07-10T20:13:39+00:00"
         },
         {
             "name": "guzzlehttp/guzzle",
