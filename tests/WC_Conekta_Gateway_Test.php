@@ -504,6 +504,37 @@ class WC_Conekta_Gateway_Test extends TestCase
         $this->assertSame(42, $order->get_customer_id());
     }
 
+    public function test_create_order_from_api_version_2_3_0_order_with_null_fields()
+    {
+        global $test_order_registry, $test_user_registry;
+        $test_order_registry = [];
+        $test_user_registry  = [42 => (object) ['ID' => 42]];
+        $this->registerProduct(77, 125.0);
+        $mock = new \GuzzleHttp\Handler\MockHandler([
+            new \GuzzleHttp\Psr7\Response(200, [], json_encode($this->conektaPaidPayload() + [
+                'object'             => 'order',
+                'charges'            => null,
+                'discount_lines'     => null,
+                'shipping_lines'     => null,
+                'tax_lines'          => null,
+                'shipping_contact'   => null,
+                'checkout'           => null,
+                'next_action'        => null,
+                'external_reference' => null,
+            ])),
+        ]);
+
+        $verified = WC_Conekta_Plugin::fetch_conekta_order($this->beacon_api($mock), 'ord_rebuild_1');
+        $order    = WC_Conekta_Plugin::create_order_from_conekta_payload(WC_Conekta_Plugin::conekta_order_to_array($verified));
+
+        $this->assertNull($verified->getCharges());
+        $this->assertNull($verified->getDiscountLines());
+        $this->assertSame('paid', $verified->getPaymentStatus());
+        $this->assertInstanceOf(WC_Order::class, $order);
+        $this->assertSame('ord_rebuild_1', $order->get_meta('conekta-order-id'));
+        $this->assertSame(42, $order->get_customer_id());
+    }
+
     public function test_create_order_from_conekta_payload_ignores_unknown_customer_id()
     {
         global $test_order_registry, $test_user_registry;
@@ -895,7 +926,7 @@ class WC_Conekta_Gateway_Test extends TestCase
         $this->assertSame('mismatch_amount', $query['wc_error_code'] ?? null);
         $this->assertSame('123', $query['reference_id'] ?? null);
         $this->assertSame('order.paid', $query['event'] ?? null);
-        // conekta-php 7.2.0: the SDK's own `client` query param identifies the integration.
+        // The `client` query param identifies the integration.
         $this->assertSame('woocommerce', $query['client'] ?? null);
         // The version header from the base middleware must survive.
         $this->assertNotEmpty($req->getHeaderLine('X-Conekta-Client-User-Agent'));
@@ -914,7 +945,86 @@ class WC_Conekta_Gateway_Test extends TestCase
 
         $req = $mock->getLastRequest();
         $this->assertFalse($req->hasHeader('X-Wc-Error-Code'), 'beacon must not leak into later requests');
+        $this->assertSame('client=woocommerce', $req->getUri()->getQuery());
+    }
+
+    public function test_order_read_sends_api_version_2_3_0_and_client_query()
+    {
+        $mock = new \GuzzleHttp\Handler\MockHandler([
+            new \GuzzleHttp\Psr7\Response(200, [], '{"id":"ord_read","object":"order","payment_status":"paid"}'),
+        ]);
+
+        $order = WC_Conekta_Plugin::fetch_conekta_order($this->beacon_api($mock), 'ord_read');
+
+        $req = $mock->getLastRequest();
+        $this->assertSame('paid', $order->getPaymentStatus());
+        $this->assertSame('GET', $req->getMethod());
+        $this->assertSame('/orders/ord_read', $req->getUri()->getPath());
+        $this->assertSame('client=woocommerce', $req->getUri()->getQuery());
+        $this->assertSame('application/vnd.conekta-v2.3.0+json', $req->getHeaderLine('Accept'));
+        $this->assertSame('application/json', $req->getHeaderLine('Content-Type'));
+        $this->assertSame('es', $req->getHeaderLine('Accept-Language'));
+    }
+
+    public function test_order_create_and_update_send_api_version_2_3_0_without_client_query()
+    {
+        $mock = new \GuzzleHttp\Handler\MockHandler([
+            new \GuzzleHttp\Psr7\Response(200, [], '{"id":"ord_new","object":"order","checkout":{"id":"chk_1","object":"checkout"}}'),
+            new \GuzzleHttp\Psr7\Response(200, [], '{"id":"ord_new","object":"order"}'),
+        ]);
+        $api = $this->beacon_api($mock);
+
+        $created = $api->createOrder(new \Conekta\Model\OrderRequest([
+            'currency'      => 'MXN',
+            'customer_info' => new \Conekta\Model\OrderRequestCustomerInfo(['name' => 'Ana', 'email' => 'ana@example.com', 'phone' => '5555555555']),
+            'line_items'    => [new \Conekta\Model\Product(['name' => 'Box', 'unit_price' => 1000, 'quantity' => 1])],
+            'checkout'      => new \Conekta\Model\OrderCheckoutRequest([
+                'type'                    => \Conekta\Model\OrderCheckoutRequest::TYPE_INTEGRATION,
+                'allowed_payment_methods' => WC_Conekta_REST_API::build_allowed_payment_methods($this->createConfiguredGateway()),
+            ]),
+        ]), 'es');
+        $create = $mock->getLastRequest();
+
+        $api->updateOrder('ord_new', new \Conekta\Model\OrderUpdate(['currency' => 'MXN']), 'es');
+        $update = $mock->getLastRequest();
+
+        $this->assertSame('chk_1', $created->getCheckout()->getId());
+        $this->assertSame('POST', $create->getMethod());
+        $this->assertSame('/orders', $create->getUri()->getPath());
+        $this->assertSame('', $create->getUri()->getQuery());
+        $this->assertSame('application/vnd.conekta-v2.3.0+json', $create->getHeaderLine('Accept'));
+        $this->assertSame('application/json', $create->getHeaderLine('Content-Type'));
+        $body = json_decode((string) $create->getBody(), true);
+        $this->assertSame(\Conekta\Model\OrderCheckoutRequest::TYPE_INTEGRATION, $body['checkout']['type']);
+        $this->assertSame(['card', 'apple', 'google'], $body['checkout']['allowed_payment_methods']);
+        $this->assertArrayNotHasKey('excluded_payment_methods', $body['checkout']);
+
+        $this->assertSame('PUT', $update->getMethod());
+        $this->assertSame('/orders/ord_new', $update->getUri()->getPath());
+        $this->assertSame('', $update->getUri()->getQuery());
+        $this->assertSame('application/vnd.conekta-v2.3.0+json', $update->getHeaderLine('Accept'));
+    }
+
+    public function test_charge_update_sends_api_version_2_3_0()
+    {
+        $mock = new \GuzzleHttp\Handler\MockHandler([
+            new \GuzzleHttp\Psr7\Response(200, [], '{"id":"chg_1","object":"charge"}'),
+        ]);
+        $build = Closure::bind(
+            fn(string $version, callable $handler) => WC_Conekta_Plugin::build_http_client($version, $handler),
+            null,
+            WC_Conekta_Plugin::class
+        );
+        $api = new \Conekta\Api\ChargesApi($build('6.0.7', $mock), (new \Conekta\Configuration())->setAccessToken('key_test'));
+
+        $api->updateCharge('chg_1', new \Conekta\Model\ChargeUpdateRequest(['reference_id' => '42']));
+
+        $req = $mock->getLastRequest();
+        $this->assertSame('PUT', $req->getMethod());
+        $this->assertSame('/charges/chg_1', $req->getUri()->getPath());
         $this->assertSame('', $req->getUri()->getQuery());
+        $this->assertSame('application/vnd.conekta-v2.3.0+json', $req->getHeaderLine('Accept'));
+        $this->assertSame(['reference_id' => '42'], json_decode((string) $req->getBody(), true));
     }
 
     public function test_webhook_diagnostic_swallows_api_errors()
